@@ -264,11 +264,12 @@ warm_input() {
 #
 # Sets WIDTH, HEIGHT, MID_Y, RIGHT_X and BOTTOM_Y for the suites.
 
-# The strip spans the navigation-bar inset, but SystemUI outranks us there and claims a
-# synthetic touch starting on the bar. So swipes start inside our own strip instead.
+# How far the bottom strip's top is above the screen edge: its height, plus its offset above a bar
+# with buttons. Swipes start just under that top, inside our own strip and off the buttons.
 read_strip_height() {
   "${ADB_BIN}" logcat -d -s NavGesture 2>/dev/null | tr -d '\r' |
-    sed -n 's/.*strip BOTTOM installed [0-9]*x\([0-9]*\).*/\1/p' | tail -1
+    sed -n 's/.*strip BOTTOM installed [0-9]*x\([0-9]*\) offset=\([0-9]*\).*/\1 \2/p' | tail -1 |
+    awk '{print $1 + $2}'
 }
 
 # The strip height is logged once, when the service binds, and a suite clears logcat
@@ -312,7 +313,7 @@ geometry() {
   fi
   BOTTOM_Y=$((HEIGHT - strip_h + 8))
   printf '%s %s %s\n' "${WIDTH}" "${HEIGHT}" "${strip_h}" >"${LOG_DIR}/geometry"
-  echo "screen ${WIDTH}x${HEIGHT}, bottom strip ${strip_h}px tall, swiping from y=${BOTTOM_Y}" >&2
+  echo "screen ${WIDTH}x${HEIGHT}, bottom strip reaches ${strip_h}px up, swiping from y=${BOTTOM_Y}" >&2
 }
 
 ################################################################################

@@ -227,7 +227,7 @@ internal class EdgeTouchOverlay(
         runCatching {
             windowManager.addView(view, params)
             strips[edge] = view
-            Log.i(TAG, "strip $edge installed ${params.width}x${params.height} geometry=$geometry")
+            Log.i(TAG, "strip $edge installed ${params.width}x${params.height} offset=${geometry.stripOffsetPx(edge)} geometry=$geometry")
         }.onFailure { Log.e(TAG, "Could not add $edge strip", it) }
     }
 
@@ -238,22 +238,24 @@ internal class EdgeTouchOverlay(
     ): WindowManager.LayoutParams {
         val thicknessPx = (configuration.edgeWidthDp * geometry.density).toInt().coerceAtLeast(1)
 
-        // Each strip is extended across its own edge's navigation-bar inset: the bar is
-        // slippery, so a swipe starting on it lands on us only after leaving the bar.
+        // Each strip is extended across a gesture bar on its own edge, but stands off a bar with
+        // buttons, see [ScreenGeometry.stripOffsetPx].
+        val acrossPx = geometry.stripThicknessPx(edge, thicknessPx)
+        val offsetPx = geometry.stripOffsetPx(edge)
         val (widthPx, heightPx, gravity) = when (edge) {
             ScreenEdge.LEFT -> Triple(
-                thicknessPx + geometry.navLeftPx,
+                acrossPx,
                 (geometry.heightPx * layout.sideLengthPercent / 100).coerceAtLeast(1),
                 Gravity.START or Gravity.CENTER_VERTICAL,
             )
             ScreenEdge.RIGHT -> Triple(
-                thicknessPx + geometry.navRightPx,
+                acrossPx,
                 (geometry.heightPx * layout.sideLengthPercent / 100).coerceAtLeast(1),
                 Gravity.END or Gravity.CENTER_VERTICAL,
             )
             ScreenEdge.BOTTOM -> Triple(
                 bottomSpan(configuration, geometry).let { (left, right) -> right - left }.coerceAtLeast(1),
-                thicknessPx + geometry.navBottomPx,
+                acrossPx,
                 Gravity.BOTTOM or Gravity.LEFT,
             )
         }
@@ -270,7 +272,13 @@ internal class EdgeTouchOverlay(
             this.gravity = gravity
             // Without this the strip is pushed inside the inset it was just extended across.
             fitInsetsTypes = 0
-            if (edge == ScreenEdge.BOTTOM) x = bottomSpan(configuration, geometry).first
+            // Both are measured from the gravity's edge.
+            if (edge == ScreenEdge.BOTTOM) {
+                x = bottomSpan(configuration, geometry).first
+                y = offsetPx
+            } else {
+                x = offsetPx
+            }
         }
     }
 

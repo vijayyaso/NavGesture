@@ -20,6 +20,7 @@ package com.vijayyaso.navgesture.service
 import android.content.Context
 import android.view.WindowInsets
 import android.view.WindowManager
+import com.vijayyaso.navgesture.gesture.ScreenEdge
 
 /**
  * Read from `currentWindowMetrics`, never `resources.displayMetrics`: the latter can
@@ -33,15 +34,42 @@ internal data class ScreenGeometry(
     val navLeftPx: Int,
     val navRightPx: Int,
     val navBottomPx: Int,
+    /** The part of each inset that holds real navigation buttons. Zero with gesture navigation. */
+    val buttonsLeftPx: Int = 0,
+    val buttonsRightPx: Int = 0,
+    val buttonsBottomPx: Int = 0,
 ) {
 
     /** From the window bounds, which swap on every rotation the display goes through. */
     val landscape: Boolean get() = widthPx > heightPx
 
+    /**
+     * How far a strip stands off its screen edge: past the navigation buttons, never over them.
+     * A strip over them holds the touch until the finger lifts, so a held Home button vibrates
+     * and opens the assistant too late. The bar is slippery, so a swipe that starts on a button
+     * still reaches the strip once it leaves the bar.
+     */
+    fun stripOffsetPx(edge: ScreenEdge): Int = when (edge) {
+        ScreenEdge.LEFT -> buttonsLeftPx
+        ScreenEdge.RIGHT -> buttonsRightPx
+        ScreenEdge.BOTTOM -> buttonsBottomPx
+    }
+
+    /** A strip's size across its edge: [touchPx], plus any bar without buttons that it covers. */
+    fun stripThicknessPx(edge: ScreenEdge, touchPx: Int): Int {
+        val navPx = when (edge) {
+            ScreenEdge.LEFT -> navLeftPx
+            ScreenEdge.RIGHT -> navRightPx
+            ScreenEdge.BOTTOM -> navBottomPx
+        }
+        return touchPx + (navPx - stripOffsetPx(edge)).coerceAtLeast(0)
+    }
+
     companion object {
         fun current(context: Context, windowManager: WindowManager): ScreenGeometry {
             val metrics = windowManager.currentWindowMetrics
             val nav = metrics.windowInsets.getInsets(WindowInsets.Type.navigationBars())
+            val buttons = metrics.windowInsets.getInsets(WindowInsets.Type.tappableElement())
             return ScreenGeometry(
                 widthPx = metrics.bounds.width(),
                 heightPx = metrics.bounds.height(),
@@ -49,6 +77,9 @@ internal data class ScreenGeometry(
                 navLeftPx = nav.left,
                 navRightPx = nav.right,
                 navBottomPx = nav.bottom,
+                buttonsLeftPx = minOf(buttons.left, nav.left),
+                buttonsRightPx = minOf(buttons.right, nav.right),
+                buttonsBottomPx = minOf(buttons.bottom, nav.bottom),
             )
         }
     }

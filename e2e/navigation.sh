@@ -93,4 +93,30 @@ assert_no_log "an edge tap is not misread as a gesture" "GESTURE_FIRED"
 assert_log "an edge tap is replayed to the app underneath" "REPLAY_DISPATCHED"
 assert_no_log "the replay was not refused" "REPLAY_REFUSED"
 
+# The strip must stay off the three buttons. Over them it held the touch until the finger lifted,
+# so a held Home button vibrated and opened the assistant only after the hold (issue #2).
+buttons="$("${ADB_BIN}" shell settings get secure navigation_mode 2>/dev/null | tr -d '\r')"
+if [ "${buttons}" = '0' ]; then
+  BAR_Y=$((HEIGHT - 20))
+
+  echo >&2
+  echo "== a held Home button goes straight to the phone ==" >&2
+  open_test_app
+  reset_log
+  "${ADB_BIN}" shell "input motionevent DOWN $((WIDTH / 2)) ${BAR_Y}; sleep 1.2; input motionevent UP $((WIDTH / 2)) ${BAR_Y}" >/dev/null
+  sleep 2
+  assert_no_log "the strip does not take the touch" "BOTTOM DOWN"
+  assert_no_log "nothing is replayed after the hold" "REPLAY_DISPATCHED"
+
+  echo >&2
+  echo "== a swipe that starts on the Home button still works ==" >&2
+  open_test_app
+  reset_log
+  # In 40 px steps, about a quick swipe at 120 touch reports a second. `input swipe` reports once a
+  # frame, so a quick one can jump clean over the 20 dp strip, as a very fast real flick could.
+  "${ADB_BIN}" shell "input motionevent DOWN $((WIDTH / 2)) ${BAR_Y}; y=${BAR_Y}; while [ \$y -gt $((HEIGHT - 600)) ]; do y=\$((y - 40)); input motionevent MOVE $((WIDTH / 2)) \$y; done; input motionevent UP $((WIDTH / 2)) \$y" >/dev/null
+  sleep 2
+  assert_log "the swipe reaches the strip and fires" "GESTURE_FIRED BOTTOM"
+fi
+
 report "NAVIGATION"
